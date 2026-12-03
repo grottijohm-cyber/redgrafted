@@ -96,7 +96,30 @@ async function cloudLibrary(input){
  if(!r.ok){if(r.status===401&&$('archiveLogin'))$('archiveLogin').open=true;throw Error(r.status===401?'Archive password rejected. Enter it again, then refresh.':'Cloudflare archive request failed ('+r.status+').')}
  safeSet('redgraft-private-archive',pass);if($('archiveLogin'))$('archiveLogin').open=false;return await r.json()
 }
-async function refreshLibrary(reset=true){if(libraryBusy)return;libraryBusy=true;$('refreshLibrary').disabled=true;$('loadMore').disabled=true;try{if(reset){libraryCursor=null;$('libraryState').textContent='Refreshing Cloudflare archive…'}const input={action:'library',max_keys:300};if(!reset&&libraryCursor)input.cursor=libraryCursor;const out=await cloudLibrary(input),archive=out.archive||{};if(!archive.configured){setArchiveBanner(false,'Permanent archive is not configured yet. Add the R2/S3 bucket variables to your RunPod endpoint.');$('libraryState').textContent='Permanent storage is not configured.';libraryItems=[];renderLibrary();return}setArchiveBanner(true,'Permanent private archive connected. Renders are not auto-deleted.');const incoming=Array.isArray(archive.renders)?archive.renders:[];const map=new Map(libraryItems.map(x=>[x.render_id,x]));for(const item of incoming)map.set(item.render_id,item);libraryItems=[...map.values()].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));libraryCursor=archive.cursor||null;saveJson(STORAGE.renderCache,libraryItems.slice(0,80));$('libraryState').textContent=libraryItems.length+' render'+(libraryItems.length===1?'':'s')+' loaded.';renderLibrary();$('loadMore').hidden=!libraryCursor}catch(e){const paused=e.httpStatus===409&&/paused|max_workers/i.test(e.message);$('libraryState').textContent=paused?'RunPod endpoint is paused, so the app cannot refresh video links. In RunPod, set max workers above 0, then tap Refresh Videos. Your Cloudflare files are unchanged.':e.message;message($('libraryState').textContent,'error')}finally{libraryBusy=false;$('refreshLibrary').disabled=false;$('loadMore').disabled=false}}
+async function refreshLibrary(reset=true){
+ if(libraryBusy)return; libraryBusy=true;
+ const more=$('loadMore'),refresh=$('refreshLibrary'),state=$('libraryState');
+ more.disabled=refresh.disabled=true;
+ let cursor=reset?null:libraryCursor;
+ const seen=new Set(),items=new Map((reset?[]:libraryItems).map(r=>[r.render_id,r]));
+ try{
+  do{
+   if(seen.has(cursor))throw Error('Cloudflare returned the same page twice. Please refresh again.');
+   seen.add(cursor);
+   state.textContent=items.size?'Loading more videos… '+items.size+' found.':'Refreshing Cloudflare archive…';
+   const {archive}=await cloudLibrary({cursor});
+   if(!archive?.configured||!Array.isArray(archive.renders))throw Error('Cloudflare returned an invalid archive page.');
+   for(const item of archive.renders)items.set(item.render_id,item);
+   cursor=archive.cursor||null;
+  }while(cursor);
+  libraryItems=[...items.values()].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
+  libraryCursor=null;more.hidden=true;
+  saveJson(STORAGE.renderCache,libraryItems.slice(0,80));renderLibrary();
+  setArchiveBanner(true,'Private Cloudflare archive connected.');
+  state.textContent=libraryItems.length+' renders loaded.';
+ }catch(e){state.textContent=e.message;message(e.message,'error')}
+ finally{libraryBusy=false;more.disabled=refresh.disabled=false}
+}
 function renderLibrary(){const root=$('videoLibrary');root.replaceChildren();$('videoCount').textContent=String(libraryItems.length);if(!libraryItems.length){root.innerHTML='<div class="empty">No permanent renders loaded yet.</div>';return}for(const r of libraryItems){const card=document.createElement('div');card.className='video-card';const v=r.videos?.[0];card.innerHTML='<div class="video-top"><div><div class="video-title">'+esc(r.preset_name||'Render')+'</div><div class="video-meta">'+esc(fmtDate(r.created_at))+'</div></div><span class="status-pill completed">Permanent</span></div><div class="tiny" style="margin-top:8px">'+esc((r.prompt||'').slice(0,120))+'</div>';if(v?.url){const video=document.createElement('video');video.controls=true;video.playsInline=true;video.preload='metadata';video.src=v.url;card.append(video)}const actions=document.createElement('div');actions.className='video-actions';const detail=document.createElement('button');detail.type='button';detail.className='secondary';detail.textContent='Details';detail.addEventListener('click',()=>openDetails(r));actions.append(detail);if(v?.url){const a=document.createElement('a');a.className='download';a.href=v.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open / Download';actions.append(a)}card.append(actions);root.append(card)}}
 function openDetails(r){$('detailTitle').textContent=r.preset_name||'Render details';$('detailMeta').innerHTML='<dt>Created</dt><dd>'+esc(fmtDate(r.created_at))+'</dd><dt>Render ID</dt><dd>'+esc(r.render_id||'')+'</dd><dt>RunPod job</dt><dd>'+esc(r.job_id||'')+'</dd><dt>Seed</dt><dd>'+esc(r.seed??'')+'</dd><dt>Worker</dt><dd>'+esc(r.worker_version||'')+'</dd>';$('detailPrompt').textContent=r.prompt||'';$('detailSettings').textContent=JSON.stringify({request_settings:r.request_settings||{},workflow:r.workflow||{}},null,2);$('detailsModal').hidden=false}
 function openDrawer(tab='queue'){$('drawer').hidden=false;$('drawerBackdrop').hidden=false;selectTab(tab)}
