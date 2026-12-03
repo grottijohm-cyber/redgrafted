@@ -23,6 +23,7 @@ import os
 import re
 import time
 import uuid
+from urllib.parse import urlsplit
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -90,13 +91,13 @@ def _max_extension_source_bytes() -> int:
     return max(10 * 1024 * 1024, min(5 * 1024 * 1024 * 1024, value))
 
 
-def _client():
+def _client(endpoint_override=None):
     values = _configuration()
     if not values["BUCKET_NAME"]:
         raise ArchiveError("Permanent render storage is not configured")
     return boto3.client(
         "s3",
-        endpoint_url=values["BUCKET_ENDPOINT_URL"],
+        endpoint_url=endpoint_override or values["BUCKET_ENDPOINT_URL"],
         aws_access_key_id=values["BUCKET_ACCESS_KEY_ID"],
         aws_secret_access_key=values["BUCKET_SECRET_ACCESS_KEY"],
         region_name=(os.getenv("BUCKET_REGION") or "auto"),
@@ -348,10 +349,20 @@ def list_renders(cursor: str | None = None, max_keys: int = 300) -> dict[str, An
         return {**status, "renders": [], "cursor": None}
 
     client, bucket = _client()
+    # Older R2 setups used the bucket URL as the S3 endpoint. Object
+    # requests then wrote beneath an extra bucket-name prefix. Listings
+    # must target the account endpoint and explicitly include that prefix.
+    listing_client = client
+    storage_prefix = ""
+    endpoint = urlsplit(_configuration()["BUCKET_ENDPOINT_URL"])
+    if ((endpoint.hostname or "").endswith(".r2.cloudflarestorage.com")
+            and endpoint.path.strip("/") == bucket):
+        listing_client, _ = _client(endpoint._replace(path="", query="", fragment="").geturl())
+        storage_prefix = bucket + "/"
     max_keys = max(20, min(1000, int(max_keys)))
     params: dict[str, Any] = {
         "Bucket": bucket,
-        "Prefix": f"{_metadata_prefix()}/",
+        "Prefix": f"{storage_prefix}{_metadata_prefix()}/",
         "MaxKeys": max_keys,
     }
     if cursor:
@@ -369,7 +380,7 @@ def list_renders(cursor: str | None = None, max_keys: int = 300) -> dict[str, An
             if cursor:
                 listing_params["Marker" if legacy else "ContinuationToken"] = cursor
             try:
-                page = client.list_objects(**listing_params) if legacy else client.list_objects_v2(**listing_params)
+                page = listing_client.list_objects(**listing_params) if legacy else listing_client.list_objects_v2(**listing_params)
                 used_legacy = legacy
                 break
             except ClientError as exc:
@@ -399,7 +410,7 @@ def list_renders(cursor: str | None = None, max_keys: int = 300) -> dict[str, An
     for item in metadata_objects:
         key = str(item["Key"])
         try:
-            response = client.get_object(Bucket=bucket, Key=key)
+            response = listing_client.get_object(Bucket=bucket, Key=key)
             metadata = json.loads(response["Body"].read().decode("utf-8"))
         except (BotoCoreError, ClientError, UnicodeDecodeError, json.JSONDecodeError, KeyError):
             continue
