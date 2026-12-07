@@ -9,9 +9,9 @@ from urllib.request import Request, urlopen
 
 FILES = (
     (
-        "https://huggingface.co/Kutches/minmax/resolve/main/M3_Unlocked_V2.1.safetensors",
-        "M3_Unlocked_V2.1.safetensors",
-        "52cb409bd89bb5e9a69851c03a1197b3a5b5698c745b812e2f9813492cde7167",
+        "https://huggingface.co/huahuaxxxl/h3/resolve/6634dca11f54cd41d4a725fac7b73a8d14342c89/2925727/3497519/M3_Unlocked_V3.2_B.safetensors",
+        "M3_Unlocked_V3.2_B.safetensors",
+        "2d9d945bc587b1e407af95afb14e10700fca7f408dc654a058a3c1786500cb98",
     ),
     (
         "https://huggingface.co/matheus58457/minimax-h3-loras/resolve/main/MysticXXX_MMH3-V4.safetensors",

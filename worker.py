@@ -190,7 +190,7 @@ def minimax_workflow_details(workflow: dict[str, Any]) -> dict[str, Any]:
             raise WorkerError("MiniMax expanded profile requires the simple 8-step schedule")
         expected_loras = {
             "390": ("minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", 0.85),
-            "391": ("M3_Unlocked_V2.1.safetensors", 0.5),
+            "391": ("M3_Unlocked_V3.2_B.safetensors", 0.5),
             "392": ("MysticXXX_MMH3-V4.safetensors", 1.0),
             "393": ("HMNSFW-AIO-V2.5.safetensors", 1.0),
             "400": ("vagassist_e40.safetensors", 1.0),
@@ -254,7 +254,7 @@ def validate_model_configuration(workflow: dict[str, Any]) -> None:
         expected.discard("diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors")
         expected.discard("loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors")
         expected.update({
-            "loras/M3_Unlocked_V2.1.safetensors",
+            "loras/M3_Unlocked_V3.2_B.safetensors",
             "loras/MysticXXX_MMH3-V4.safetensors",
             "loras/HMNSFW-AIO-V2.5.safetensors",
             "loras/vagassist_e40.safetensors",
